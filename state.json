@@ -1,0 +1,18 @@
+{
+ "errors": {
+  "cgv": {
+   "fail_count": 1
+  }
+ },
+ "keepalive": "2026-11-30",
+ "movie": {},
+ "notices": [],
+ "theater": {
+  "t-a90978954b": {
+   "name": "대전신세계 돌비 듄3",
+   "seen": [],
+   "since": "2026-11-30T22:06+09:00"
+  }
+ },
+ "version": 1
+}
