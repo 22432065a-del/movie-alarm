@@ -452,6 +452,32 @@ def _pick(d: dict, *names, default=None):
     return default
 
 
+def parse_date(value, label: str) -> str:
+    """'2026-12-21', '12/21', '12월 21일', 20261221 → 'YYYYMMDD'"""
+    if value in (None, ""):
+        return ""
+    s = str(value).strip()
+    m = re.fullmatch(r"(\d{4})[-./년\s]*(\d{1,2})[-./월\s]*(\d{1,2})\s*일?", s)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = re.fullmatch(r"(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?", s)
+        if not m:
+            raise ConfigError(f"{label} '{s}' 을(를) 날짜로 못 읽겠어요. 2026-12-21 처럼 적어 주세요.")
+        today = now_kst()
+        mo, d = int(m.group(1)), int(m.group(2))
+        y = today.year
+        try:
+            if datetime(y, mo, d, tzinfo=KST) < today - timedelta(days=60):
+                y += 1
+        except ValueError:
+            pass
+    try:
+        return datetime(y, mo, d).strftime("%Y%m%d")
+    except ValueError:
+        raise ConfigError(f"{label} '{s}' 은(는) 없는 날짜예요.")
+
+
 def parse_chain(text) -> str:
     c = CHAIN_ALIASES.get(norm(text))
     if not c:
@@ -481,6 +507,8 @@ class TheaterRule:
     excludes: list[str]
     new_dates_only: bool
     priority: int
+    date_from: str = ""     # YYYYMMDD, 이 날짜부터 상영분만
+    date_to: str = ""       # YYYYMMDD, 이 날짜까지 상영분만
     theater_code: str = ""
     theater_name: str = ""
 
@@ -572,6 +600,8 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         screens = [str(x) for x in as_list(_pick(item, "특별관", "screen"))]
         excludes = [str(x) for x in as_list(_pick(item, "제외", "exclude"))]
         new_dates_only = bool(_pick(item, "새날짜만", "new_dates_only", default=False))
+        date_from = parse_date(_pick(item, "시작_날짜", "date_from"), f"극장_감시 {i}번째 항목의 시작_날짜")
+        date_to = parse_date(_pick(item, "끝_날짜", "date_to"), f"극장_감시 {i}번째 항목의 끝_날짜")
         default_prio = 5 if (screens or movies) else 3
         priority = int(_pick(item, "중요도", "priority", default=default_prio))
         for t in theaters:
@@ -590,7 +620,8 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
                 label = f"{label} ({tname})"
             body = {"t": "theater", "c": chain, "th": norm(tname),
                     "m": sorted(norm(x) for x in movies), "s": sorted(norm(x) for x in screens),
-                    "x": sorted(norm(x) for x in excludes), "nd": new_dates_only}
+                    "x": sorted(norm(x) for x in excludes), "nd": new_dates_only,
+                    "df": date_from, "dt": date_to}
             cfg.theater_rules.append(TheaterRule(
                 rule_id="t-" + short_hash(body),
                 name=str(label),
@@ -601,6 +632,8 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
                 excludes=excludes,
                 new_dates_only=new_dates_only,
                 priority=priority,
+                date_from=date_from,
+                date_to=date_to,
             ))
 
     if not cfg.theater_rules and not cfg.movie_rules:
@@ -764,6 +797,16 @@ class Checker:
         self.config_problems: list[str] = []
 
     # ── 극장 감시 ──
+    def date_window(self, rule: TheaterRule) -> tuple[str, str]:
+        lo = max(self.today, rule.date_from or self.today)
+        hi = self.last_day
+        if rule.date_from:
+            start = datetime.strptime(rule.date_from, "%Y%m%d").replace(tzinfo=KST)
+            hi = max(hi, (start + timedelta(days=self.cfg.max_days)).strftime("%Y%m%d"))
+        if rule.date_to:
+            hi = min(hi, rule.date_to)
+        return lo, hi
+
     def collect(self, rule: TheaterRule) -> list[Show]:
         client = self.clients[rule.chain]
         if not rule.theater_code:
@@ -780,7 +823,8 @@ class Checker:
         else:
             dates = set(client.theater_dates(rule.theater_code))
 
-        dates = sorted(d for d in dates if self.today <= d <= self.last_day)
+        lo, hi = self.date_window(rule)
+        dates = sorted(d for d in dates if lo <= d <= hi)
         shows = []
         for d in dates:
             shows.extend(s for s in client.shows(rule.theater_code, d) if rule.matches(s))
@@ -810,6 +854,8 @@ class Checker:
             }
             n_dates = len({s.date for s in shows})
             status = f"지금 {n_dates}일치 {len(current)}회차 열려 있음" if current else "아직 열린 회차 없음"
+            if rule.date_from or rule.date_to:
+                status += f" ({pretty_date(rule.date_from) if rule.date_from else ''}~{pretty_date(rule.date_to) if rule.date_to else ''} 상영분)"
             self.welcome.append(f"• {rule.name} — {status}")
             return
 
