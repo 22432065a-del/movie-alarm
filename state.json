@@ -2,6 +2,9 @@
  "errors": {
   "cgv": {
    "fail_count": 1
+  },
+  "megabox": {
+   "fail_count": 1
   }
  },
  "keepalive": "2026-11-30",
