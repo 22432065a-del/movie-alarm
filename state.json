@@ -4,7 +4,7 @@
    "fail_count": 1
   },
   "megabox": {
-   "fail_count": 15,
+   "fail_count": 16,
    "message": "접속 실패: ConnectTimeout",
    "notified_at": "2026-12-18T10:43+09:00"
   }
