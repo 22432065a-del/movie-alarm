@@ -4,7 +4,7 @@
    "fail_count": 1
   },
   "megabox": {
-   "fail_count": 67,
+   "fail_count": 68,
    "message": "접속 실패: ConnectionError",
    "notified_at": "2026-12-30T10:41+09:00"
   }
