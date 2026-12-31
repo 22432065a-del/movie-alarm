@@ -4,12 +4,12 @@
    "fail_count": 1
   },
   "megabox": {
-   "fail_count": 72,
+   "fail_count": 73,
    "message": "접속 실패: ConnectionError",
    "notified_at": "2026-12-31T19:34+09:00"
   }
  },
- "keepalive": "2026-12-24",
+ "keepalive": "2027-01-01",
  "movie": {},
  "notices": [],
  "theater": {
